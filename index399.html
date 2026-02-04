@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DFC – Deans Football Community</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet">
+<style>
+:root{--green:#0f6b3e}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Poppins}
+body{background:#f4fff8}
+
+/* AUTH */
+.auth{height:100vh;display:flex;justify-content:center;align-items:center}
+.auth-box{background:white;padding:30px;border-radius:20px;width:90%;max-width:350px;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.auth-box h2{text-align:center;margin-bottom:20px}
+.auth-box input,button{width:100%;padding:10px;margin-top:10px;border-radius:12px;border:1px solid #ccc}
+button{background:var(--green);color:white;border:none;font-weight:600;cursor:pointer}
+
+/* APP */
+.app{display:none}
+.sidebar{position:fixed;left:0;top:0;width:220px;height:100vh;background:linear-gradient(180deg,#0f6b3e,#0a2e1d);color:white;padding:20px}
+.logo{font-family:'Playfair Display';font-size:26px;text-align:center;margin-bottom:25px}
+.nav a{display:block;padding:12px;border-radius:12px;margin-bottom:8px;cursor:pointer}
+.nav a.active,.nav a:hover{background:rgba(255,255,255,.2)}
+
+.main{margin-left:220px;padding:20px}
+.tabs button{padding:8px 16px;border-radius:20px;border:none;margin:5px;cursor:pointer}
+.tabs button.active{background:var(--green);color:white}
+
+.section{display:none}
+.section.active{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px}
+
+.card{background:white;border-radius:20px;overflow:hidden;box-shadow:0 10px 20px rgba(0,0,0,.15)}
+.card img{width:100%;aspect-ratio:1/1;object-fit:cover}
+.profile{display:flex;align-items:center;padding:10px}
+.profile img{width:36px;height:36px;border-radius:50%;margin-right:10px}
+.actions{padding:10px;display:flex;gap:10px;align-items:center}
+.comment{display:flex;gap:8px;margin-top:6px;font-size:14px}
+.comment img{width:24px;height:24px;border-radius:50%}
+
+/* PROFILE PAGE */
+.profile-page{text-align:center}
+.profile-page img{width:120px;height:120px;border-radius:50%;object-fit:cover}
+.edit-btn{margin-top:10px;padding:8px 16px;cursor:pointer}
+
+/* MODAL */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center}
+.panel{background:white;padding:20px;border-radius:20px;width:90%;max-width:400px}
+.drop{border:2px dashed var(--green);padding:30px;text-align:center;margin-top:10px;border-radius:15px;cursor:pointer}
+textarea{width:100%;padding:8px;margin-top:10px;border-radius:12px;border:1px solid #ccc;resize:none}
+</style>
+</head>
+<body>
+
+<!-- AUTH -->
+<div class="auth" id="auth">
+  <div class="auth-box">
+    <h2>Join DFC ⚽</h2>
+    <input id="emailInput" placeholder="Email">
+    <input id="passwordInput" placeholder="Password" type="password">
+    <input id="usernameInput" placeholder="Username">
+    <input type="file" id="profileInput">
+    <button id="signupBtn">Sign Up</button>
+    <button id="loginBtn">Log In</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app" id="app">
+  <div class="sidebar">
+    <div class="logo">DFC ⚽</div>
+    <div class="nav">
+      <a data-tab="young" class="active">Young Stars</a>
+      <a data-tab="freestyle">Freestylers</a>
+      <a data-tab="profile">Profile</a>
+    </div>
+    <button id="adminBtn" style="margin-top:20px;background:white;color:var(--green);padding:10px;border-radius:12px;border:none;cursor:pointer;">Admin Panel</button>
+  </div>
+
+  <div class="main">
+    <div class="tabs">
+      <button data-tab="young" class="active">Young Stars</button>
+      <button data-tab="freestyle">Freestylers</button>
+      <button data-tab="profile">Profile</button>
+    </div>
+
+    <div id="young" class="section active"></div>
+    <div id="freestyle" class="section"></div>
+
+    <div id="profile" class="section profile-page">
+      <img id="myPic">
+      <h3 id="myName"></h3>
+      <p id="myBio"></p>
+      <button class="edit-btn" onclick="openEdit()">Edit Profile</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT PROFILE -->
+<div class="overlay" id="editOverlay">
+  <div class="panel">
+    <h3>Edit Profile</h3>
+    <input id="editName" placeholder="Username">
+    <input id="editBio" placeholder="Bio">
+    <input type="file" id="editPic">
+    <button onclick="saveProfile()">Save</button>
+  </div>
+</div>
+
+<!-- ADMIN PANEL -->
+<div class="overlay" id="adminOverlay">
+  <div class="panel">
+    <h3>Admin Post</h3>
+    <textarea id="caption" placeholder="Caption"></textarea>
+    <div class="drop" id="drop">Drop Image Here</div>
+    <button onclick="closeAdmin()">Close</button>
+  </div>
+</div>
+
+<!-- FIREBASE SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, collection, addDoc, onSnapshot, query, orderBy, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+// Firebase config you provided
+const firebaseConfig = {
+  apiKey: "AIzaSyB7IWx_aI1ultEX34dmawAVbv65MOrhLIg",
+  authDomain: "deans-football-community.firebaseapp.com",
+  projectId: "deans-football-community",
+  storageBucket: "deans-football-community.firebasestorage.app",
+  messagingSenderId: "324866704970",
+  appId: "1:324866704970:web:23e28027f6fadf0c93c8b3",
+  measurementId: "G-RT2KG6HE25"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+let currentUser = null;
+const ADMIN_PASSWORD = "998800asdf";
+
+// ------------------ AUTH ------------------
+const emailInput = document.getElementById("emailInput");
+const passwordInput = document.getElementById("passwordInput");
+const usernameInput = document.getElementById("usernameInput");
+const profileInput = document.getElementById("profileInput");
+const signupBtn = document.getElementById("signupBtn");
+const loginBtn = document.getElementById("loginBtn");
+
+signupBtn.addEventListener("click", async()=>{
+  try{
+    const cred = await createUserWithEmailAndPassword(auth,emailInput.value,passwordInput.value);
+    const file = profileInput.files[0];
+    const storageRef = ref(storage,"profiles/"+Date.now());
+    await uploadBytes(storageRef,file);
+    const url = await getDownloadURL(storageRef);
+    currentUser = {uid:cred.user.uid,name:usernameInput.value,bio:"Football lover ⚽",pic:url};
+    await setDoc(doc(db,"users",cred.user.uid),currentUser);
+    loadApp();
+  }catch(e){alert(e.message)}
+});
+
+loginBtn.addEventListener("click", async()=>{
+  try{
+    const cred = await signInWithEmailAndPassword(auth,emailInput.value,passwordInput.value);
+    const docSnap = await getDoc(doc(db,"users",cred.user.uid));
+    currentUser = docSnap.data();
+    loadApp();
+  }catch(e){alert(e.message)}
+});
+
+onAuthStateChanged(auth,async(user)=>{
+  if(user){
+    const docSnap = await getDoc(doc(db,"users",user.uid));
+    currentUser = docSnap.data();
+    loadApp();
+  }
+});
+
+// ------------------ LOAD APP ------------------
+function loadApp(){
+  document.getElementById("auth").style.display="none";
+  document.getElementById("app").style.display="block";
+  document.getElementById("myName").innerText=currentUser.name;
+  document.getElementById("myBio").innerText=currentUser.bio;
+  document.getElementById("myPic").src=currentUser.pic;
+}
+
+// ------------------ EDIT PROFILE ------------------
+function openEdit(){
+  document.getElementById("editOverlay").style.display="flex";
+  document.getElementById("editName").value=currentUser.name;
+  document.getElementById("editBio").value=currentUser.bio;
+}
+
+async function saveProfile(){
+  currentUser.name = document.getElementById("editName").value;
+  currentUser.bio = document.getElementById("editBio").value;
+  const file = document.getElementById("editPic").files[0];
+  if(file){
+    const storageRef = ref(storage,"profiles/"+Date.now());
+    await uploadBytes(storageRef,file);
+    const url = await getDownloadURL(storageRef);
+    currentUser.pic=url;
+  }
+  await setDoc(doc(db,"users",auth.currentUser.uid),currentUser);
+  loadApp();
+  document.getElementById("editOverlay").style.display="none";
+}
+
+// ------------------ TABS ------------------
+document.querySelectorAll('[data-tab]').forEach(el=>{
+  el.addEventListener("click",()=>{
+    document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+    document.querySelectorAll('[data-tab]').forEach(b=>b.classList.remove('active'));
+    document.getElementById(el.dataset.tab).classList.add('active');
+    document.querySelectorAll(`[data-tab="${el.dataset.tab}"]`).forEach(x=>x.classList.add('active'));
+  });
+});
+
+// ------------------ ADMIN ------------------
+document.getElementById("adminBtn").addEventListener("click",()=>{
+  const pass = prompt("Admin password");
+  if(pass===ADMIN_PASSWORD) document.getElementById("adminOverlay").style.display="flex";
+});
+function closeAdmin(){document.getElementById("adminOverlay").style.display="none"}
+
+// ------------------ DRAG & DROP POST ------------------
+const drop = document.getElementById("drop");
+drop.ondragover = e=>e.preventDefault();
+drop.ondrop = async e=>{
+  e.preventDefault();
+  const file = e.dataTransfer.files[0];
+  const storageRef = ref(storage,"posts/"+Date.now());
+  await uploadBytes(storageRef,file);
+  const url = await getDownloadURL(storageRef);
+  await addDoc(collection(db,"posts"),{
+    uid:currentUser.uid,
+    tab:"young",
+    image:url,
+    caption:document.getElementById("caption").value,
+    user:currentUser,
+    likes:0,
+    comments:[],
+    created:Date.now()
+  });
+  closeAdmin();
+};
+
+// ------------------ REAL-TIME POSTS ------------------
+const postsQuery = query(collection(db,"posts"),orderBy("created","desc"));
+onSnapshot(postsQuery,(snap)=>{
+  const youngSec=document.getElementById("young");
+  const freeSec=document.getElementById("freestyle");
+  youngSec.innerHTML=""; freeSec.innerHTML="";
+  snap.forEach(docSnap=>{
+    const p=docSnap.data();
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <div class="profile">
+        <img src="${p.user.pic}">
+        <b>${p.user.name}</b>
+      </div>
+      <img src="${p.image}">
+      <div style="padding:10px">${p.caption}</div>
+      <div class="actions">
+        <button onclick="like('${docSnap.id}',${p.likes})">❤️ ${p.likes}</button>
+      </div>
+    `;
+    if(p.tab==="young") youngSec.appendChild(card);
+    else freeSec.appendChild(card);
+  });
+});
+
+// ------------------ LIKE ------------------
+async function like(id,count){
+  await updateDoc(doc(db,"posts",id),{likes:count+1});
+}
+</script>
+</body>
+</html>
